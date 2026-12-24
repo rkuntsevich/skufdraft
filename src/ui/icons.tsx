@@ -22,6 +22,7 @@ export const IconDownload = ({ size, ...p }: P) => <svg {...base(size, 2.6)} {..
 export const IconSend = ({ size, ...p }: P) => <svg {...base(size, 2.2)} {...p}><path d="M21 3L3 10.5l7 2.5 2.5 7z" /><path d="M10 13l11-10" /></svg>;
 export const IconMinus = ({ size, ...p }: P) => <svg {...base(size, 3)} {...p}><path d="M5 12h14" /></svg>;
 export const IconPlus = ({ size, ...p }: P) => <svg {...base(size, 3)} {...p}><path d="M12 5v14M5 12h14" /></svg>;
+export const IconUnlock = ({ size, ...p }: P) => <svg {...base(size, 3)} {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></svg>;
 export const IconCrown = ({ size, ...p }: P) => <svg {...base(size, 2.2)} {...p}><path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z" /></svg>;
 
 export const GoogleG = ({ size = 20 }: { size?: number }) => (

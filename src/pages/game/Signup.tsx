@@ -8,6 +8,7 @@ import { Fan, LangSwitch, PlayerCard, Segments } from '../../ui/kit';
 import { PhotoSheet } from '../../ui/PhotoSheet';
 import { GameKicker, HostChip, PlacePoll } from './bits';
 import { $t } from '@shared/i18n.ts';
+import { IconUnlock } from '../../ui/icons';
 
 function Hero({ s }: { s: GameState }) {
   const g = s.game;
@@ -100,6 +101,15 @@ export function Invite({ s, reload }: { s: GameState; reload: () => unknown }) {
   return (
     <div className="page">
       <Hero s={s} />
+      {s.me?.unbanned && (
+        <div className="row unban-note">
+          <span className="unban-ico"><IconUnlock size={16} /></span>
+          <span className="col" style={{ gap: 2 }}>
+            <span className="u" style={{ fontSize: 14 }}>{$t('ЗАПИСЬ СНОВА ОТКРЫТА')}</span>
+            <span style={{ fontSize: 13, lineHeight: 1.4 }}>{$t('{0} разрешил тебе записаться на эту игру ещё раз.', [s.host.name])}</span>
+          </span>
+        </div>
+      )}
       <div className="row between" style={{ alignItems: 'flex-start', minHeight: 150 }}>
         <Fan players={[...inPlayers].sort((a, b) => b.xp - a.xp)} cardW={92} height={150} />
         <div style={{ textAlign: 'right' }}>

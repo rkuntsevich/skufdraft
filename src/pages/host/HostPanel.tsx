@@ -59,7 +59,7 @@ function Panel({ s, reload }: { s: GameState; reload: () => unknown }) {
       if (confirm($t('Убрать {0} из состава? Добавить снова можно в любой момент.', [name]) + warn)) void run('host_kick', { p_game: g.id, p_user: id }, $t('{0} убран из состава', [name]));
       return;
     }
-    if (confirm($t('Исключить {0} из игры? Вернуться по ссылке он уже не сможет.', [name]) + warn)) void run('host_kick', { p_game: g.id, p_user: id }, $t('{0} исключён', [name]));
+    if (confirm($t('Исключить {0} из игры? Записаться снова он сможет, только если ты снимешь запрет.', [name]) + warn)) void run('host_kick', { p_game: g.id, p_user: id }, $t('{0} исключён', [name]));
   }
 
   async function cancel() {
@@ -163,6 +163,28 @@ function Panel({ s, reload }: { s: GameState; reload: () => unknown }) {
             <button className="icon-btn ghost" style={{ width: 36, height: 36 }} aria-label={$t('Исключить {0}', [p.name])} disabled={busy} onClick={() => kick(p.id, p.name, p.guest)}><IconClose size={15} /></button>
           </div>
         ))}
+        {(s.banned?.length ?? 0) > 0 && !['finished', 'cancelled'].includes(g.status) && (
+          <>
+            <div className="row between" style={{ padding: '14px 0 2px', alignItems: 'baseline' }}>
+              <span className="label">{$t('ИСКЛЮЧЁННЫЕ')} · {s.banned!.length}</span>
+              <span className="xs muted" style={{ fontWeight: 600 }}>{$t('не могут записаться')}</span>
+            </div>
+            {s.banned!.map((p) => (
+              <div key={p.id} className="list-row" style={{ minHeight: 52 }}>
+                <span style={{ opacity: 0.5, filter: 'grayscale(1)', display: 'flex' }}><Avatar p={p} size={32} /></span>
+                <span className="col grow" style={{ gap: 0, lineHeight: 1.25 }}>
+                  <span className="muted" style={{ fontWeight: 600 }}>{p.name}</span>
+                  {p.kicked_at && <span className="xs muted">{kickedWhen(p.kicked_at, g.tz)}</span>}
+                </span>
+                <button className="btn-plain" style={{ minHeight: 36, padding: '0 14px', fontSize: 13, fontWeight: 800 }} disabled={busy}
+                  onClick={() => void run('host_unban', { p_game: g.id, p_user: p.id }, $t('{0} снова может записаться', [p.name]))}>
+                  {$t('Вернуть')}
+                </button>
+              </div>
+            ))}
+            <span className="xs muted" style={{ paddingTop: 8, lineHeight: 1.4 }}>{$t('«Вернуть» снимает запрет: игрок снова сможет записаться по ссылке. В состав сам он не попадёт.')}</span>
+          </>
+        )}
         {canAddGuest && (
           <>
             <button className="add-row" style={{ marginTop: 10 }} onClick={() => setAdding(true)}><IconPlus size={16} /> {$t('Добавить игрока')}</button>
@@ -199,4 +221,14 @@ function Panel({ s, reload }: { s: GameState; reload: () => unknown }) {
       )}
     </div>
   );
+}
+
+/** «исключён сегодня в 18:40» / «вчера в 22:15» / «27.12 в 18:40» — по часовому поясу игры */
+function kickedWhen(iso: string, tz: string) {
+  const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);
+  const d = new Date(iso);
+  const time = fmt(iso, tz, 'time');
+  if (day(d) === day(new Date())) return $t('исключён сегодня в {0}', [time]);
+  if (day(d) === day(new Date(Date.now() - 864e5))) return $t('исключён вчера в {0}', [time]);
+  return $t('исключён {0} в {1}', [fmt(iso, tz, 'short'), time]);
 }

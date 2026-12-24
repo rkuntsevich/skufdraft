@@ -145,6 +145,10 @@ function build(kind: string, payload: Record<string, unknown>, s: GameState, sit
       return { text: $t('Ты в составе на замене — {0}, {1}.', [title, when]), button: { text: $t('Моя команда'), url } };
     case 'kicked':
       return { text: $t('Хост исключил тебя из игры {0}.', [when]) };
+    case 'unbanned':
+      return { text: $t('{0} снова открыл тебе запись на {1}, {2}. Если идёшь — записывайся.', [esc(s.host.name), title, when]), button: { text: $t('Записаться'), url } };
+    case 'unbanned_chat':
+      return { text: $t('{0} снова может записаться на игру.', [esc(String(payload.name ?? $t('Игрок')))]), button: { text: $t('Открыть игру'), url } };
     case 'not_enough': {
       const need = Number(payload.need ?? 0);
       return {
