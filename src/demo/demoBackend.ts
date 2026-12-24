@@ -14,13 +14,14 @@ import kickSql from '../../supabase/migrations/0010_kick_reopen.sql?raw';
 import capsNowSql from '../../supabase/migrations/0011_captains_now.sql?raw';
 import gamesPrivSql from '../../supabase/migrations/0012_games_private.sql?raw';
 import unbanSql from '../../supabase/migrations/0013_unban.sql?raw';
+import csSnakeSql from '../../supabase/migrations/0014_cs_snake_draft.sql?raw';
 import seedSql from './seed.sql?raw';
 import type { Backend } from '../lib/backend';
 import type { GameState } from '@shared/types.ts';
 import { formatMessage, type BotMessage } from '@shared/messages.ts';
 import { $t } from '@shared/i18n.ts';
 
-const DB_NAME = `draft-demo-${initSql.length + guestsSql.length + footballSql.length + fbDraftSql.length + fbMatchesSql.length + fbDuelSql.length + langSql.length + photosSql.length + kickSql.length + capsNowSql.length + gamesPrivSql.length + unbanSql.length + seedSql.length}`;
+const DB_NAME = `draft-demo-${initSql.length + guestsSql.length + footballSql.length + fbDraftSql.length + fbMatchesSql.length + fbDuelSql.length + langSql.length + photosSql.length + kickSql.length + capsNowSql.length + gamesPrivSql.length + unbanSql.length + csSnakeSql.length + seedSql.length}`;
 const UID_KEY = 'draft-demo-uid';
 const BOTS_KEY = 'draft-demo-bots';
 const TEAM_NAMES = [$t('Барсы'), $t('Без шансов'), $t('Тигры'), $t('Сова'), $t('Эко-раунд'), $t('Пятничные'), $t('Флешка'), $t('Пиксели'), $t('Дымы'), $t('Раш Б')];
@@ -72,6 +73,7 @@ export class DemoBackend implements Backend {
       await this.db.exec(capsNowSql);
       await this.db.exec(gamesPrivSql);
       await this.db.exec(unbanSql);
+      await this.db.exec(csSnakeSql);
       await this.db.exec(seedSql);
     }
     await this.loadUsers();
