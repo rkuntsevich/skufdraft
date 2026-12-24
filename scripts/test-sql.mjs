@@ -17,6 +17,7 @@ await db.exec(readFileSync(new URL('../supabase/migrations/0009_photos.sql', imp
 await db.exec(readFileSync(new URL('../supabase/migrations/0010_kick_reopen.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0011_captains_now.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0012_games_private.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/0013_cs_snake_draft.sql', import.meta.url), 'utf8'));
 
 let current = null;
 async function as(uid) { current = uid; }
@@ -100,9 +101,11 @@ await as(U['Рома']); await fails('draft_pick', [gid, U['Артём']], /не
 await as(U['Дима']); await call('draft_pick', [gid, U['Артём']]);
 await fails('draft_pick', [gid, U['Саша']], /не твой ход/);
 await as(U['Рома']); await fails('draft_pick', [gid, U['Артём']], /уже забрали/);
-const order = ['Саша', 'Макс', 'Илья', 'Влад', 'Женя', 'Костя', 'Паша'];
+const order = ['Саша', 'Илья', 'Макс', 'Костя', 'Влад', 'Женя', 'Паша'];
+let turns = 'b';
 for (const n of order) {
   s = await call('get_game', [code]);
+  turns += s.game.turn;
   await as(s.game.turn === 'a' ? U['Рома'] : U['Дима']);
   await call('draft_pick', [gid, U[n]]);
 }
@@ -112,7 +115,27 @@ const teamOf = (n) => s.players.find((p) => p.id === U[n]).team;
 assert.equal(s.players.filter((p) => p.team === 'a').length, 5);
 assert.equal(s.players.filter((p) => p.team === 'b').length, 5);
 assert.equal(teamOf('Артём'), 'b');
-ok('команды 5 на 5');
+assert.equal(turns, 'baabbaab', 'пики 1-2-2-2-1');
+ok('команды 5 на 5, порядок 1-2-2-2-1');
+
+console.log('Порядок пиков при неполном составе');
+for (const [size, want] of [[4, 'ba'], [6, 'baab'], [7, 'baaba'], [8, 'baabab'], [9, 'baabbaa']]) {
+  await as(U['Рома']);
+  const c = await call('create_game', [{ mode: '5x5', starts_at: new Date(Date.now() + 86400e3).toISOString(),
+    max_players: size, place_mode: 'fixed', place_text: 'Клуб' }]);
+  let st = await call('get_game', [c]); const id = st.game.id;
+  for (const n of names.slice(1, size)) { await as(U[n]); await call('join_game', [id]); }
+  await as(U['Рома']); await call('host_set_captains', [id, U['Рома'], U['Дима']]);
+  let seq = '';
+  while ((st = await call('get_game', [c])).game.status === 'draft') {
+    seq += st.game.turn;
+    await as(st.game.turn === 'a' ? U['Рома'] : U['Дима']);
+    await call('draft_pick', [id, st.players.find((p) => p.status === 'in' && !p.team).id]);
+  }
+  assert.equal(seq, want, `${size} игроков`);
+  await as(U['Рома']); await call('host_cancel', [id, 'тест']);
+}
+ok('первый капитан не получает предпоследний пик');
 
 console.log('Названия, карты, тактика');
 await as(U['Рома']); await call('set_team_name', [gid, 'Барсы']);
