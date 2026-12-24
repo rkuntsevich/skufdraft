@@ -18,6 +18,7 @@ await db.exec(readFileSync(new URL('../supabase/migrations/0010_kick_reopen.sql'
 await db.exec(readFileSync(new URL('../supabase/migrations/0011_captains_now.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0012_games_private.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0013_cs_snake_draft.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/0014_demo_stats.sql', import.meta.url), 'utf8'));
 
 let current = null;
 async function as(uid) { current = uid; }
@@ -729,6 +730,86 @@ ok('2 команды: без настроек матча, опыт каждом�
   await as(U['Миша']);
   assert.equal((await call('get_game', [c])).game.id, gid, 'по коду приглашения игра открывается');
   ok('таблица игр закрыта от посторонних, по ссылке-приглашению всё работает');
+}
+
+{
+  console.log('Статистика из демок');
+  const steam = (i) => String(76561190000000000n + BigInt(i));
+  const demo = (n, map, sa, sb, ids = [1, 2, 3, 4]) => ({
+    source: `cybershoke:${n}`, playedAt: '2026-01-02T20:00:00Z', map, a: { name: 'A', score: sa }, b: { name: 'B', score: sb },
+    rounds: [{ w: 't', by: 'a', why: '9', alive: 2 }],
+    players: ids.map((i, k) => ({ steam: steam(i), name: `p${i}`, team: k % 2 ? 'b' : 'a', t: { k: i }, ct: {}, f: {}, w: {}, vs: {}, tk: {}, tb: {} })),
+  });
+
+  await as(null);
+  await fails('get_stats', [], /./);
+  await sql(`update public.profiles set stats_role = 'owner' where id = $1`, [U['Рома']]);
+  const d1 = demo(1, 'nuke', 13, 5);
+  await as(U['Олег']);
+  for (const [fn, args] of [['import_demo', [d1]], ['link_steam', [steam(1), U['Олег']]], ['set_stats_uploader', [U['Олег'], true]], ['get_stats_access', []]]) await fails(fn, args, /Нет прав/);
+  await as(U['Рома']);
+  await call('set_stats_uploader', [U['Олег'], true]);
+  await as(U['Олег']);
+  await fails('set_stats_uploader', [U['Миша'], true], /только владелец/);
+  await fails('get_stats_access', [], /только владелец/);
+  await fails('import_demo', [{ ...d1, players: 'x' }], /прочитать/);
+  await fails('import_demo', [{ ...d1, players: [{ ...d1.players[0], x: 5 }, d1.players[1]] }], /прочитать/);
+  const xpOf = async () => JSON.stringify(await sql(`select id, xp, xp_fb from public.profiles order by id`));
+  const before = await xpOf();
+  const id = await call('import_demo', [d1]);
+  assert.equal(await xpOf(), before, 'опыт не меняется');
+  await as(U['Миша']);
+  let st = await call('get_stats');
+  assert.deepEqual([st.matches.length, st.role, st.users, st.matches[0].canDelete, st.matches[0].by], [1, null, null, false, 'Олег']);
+  await fails('delete_demo', [id], /Нет прав/);
+  ok('загружает только тот, кому дали право; видят все, кто вошёл; опыт не меняется');
+
+  // Повторы: тот же номер, переименованный файл, команды наоборот; похожий матч — не повтор
+  await as(U['Рома']);
+  await fails('import_demo', [d1], /уже загружен/);
+  await fails('import_demo', [{ ...d1, source: 'file:copy:1' }], /уже загружен/);
+  await fails('import_demo', [{ ...d1, source: 'file:copy:2', a: d1.b, b: d1.a }], /уже загружен/);
+  const own = await call('import_demo', [{ ...demo(2, 'nuke', 13, 5), players: d1.players.map((p) => ({ ...p, t: { k: p.t.k + 1 } })) }]);
+  const har = (d) => ({ ...d, players: d.players.map((p) => ({ ...p, t: {}, x: p.t })) });
+  await fails('import_demo', [har(d1)], /уже загружен/);
+  const d3 = demo(3, 'mirage', 7, 13, [11, 12, 13, 14]);
+  const h3 = await call('import_demo', [har(d3)]);
+  assert.equal(await call('import_demo', [{ ...d3, source: 'file:renamed:3' }]), h3, 'демка заменила матч без демки, ссылка та же');
+  await fails('import_demo', [har({ ...d3, source: 'file:renamed:4' })], /уже загружен/);
+  st = await call('get_stats');
+  assert.equal(st.matches.length, 3);
+  assert.ok(st.matches.every((m) => m.players.length === 4 && m.players.every((p) => !p.x)));
+  ok('повторы не проходят, демка заменяет матч без демки');
+
+  // Привязка к человеку на сайте: имя с сайта, один Steam — один человек
+  await as(U['Олег']);
+  await fails('link_steam', [steam(99), U['Олег']], /нет/);
+  await call('link_steam', [steam(1), U['Миша']]);
+  await call('link_steam', [steam(1), U['Дима']]);
+  await call('link_steam', [steam(2), U['Олег']]);
+  st = await call('get_stats');
+  assert.deepEqual([st.people[steam(1)].name, st.me, Object.keys(st.people).length], ['Дима', steam(2), 2]);
+  await call('link_steam', [steam(1), null]);
+  assert.equal((await call('get_stats')).people[steam(1)], undefined);
+  ok('игрок из статистики связывается с человеком на сайте');
+
+  await fails('delete_demo', [own], /владелец/);
+  await as(U['Рома']);
+  await call('delete_demo', [id]);
+  const access = await call('get_stats_access');
+  assert.deepEqual([U['Рома'], U['Олег'], U['Миша']].map((x) => access.find((p) => p.id === x).role), ['owner', 'uploader', null]);
+  assert.equal(access.find((p) => p.id === U['Олег']).nick, 'p2');
+  await fails('set_stats_uploader', [U['Рома'], false], /нет/);
+  await call('set_stats_uploader', [U['Олег'], false]);
+  await as(U['Олег']);
+  await fails('import_demo', [d1], /Нет прав/);
+  ok('владелец удаляет любой матч и забирает право, себя лишить не может');
+
+  await db.exec(`grant select on public.demo_matches, public.demo_players to authenticated; set role authenticated`);
+  try {
+    for (const t of ['demo_matches', 'demo_players']) assert.equal((await db.query(`select 1 from public.${t}`)).rows.length, 0);
+  } finally { await db.exec('reset role'); }
+  ok('таблицы статистики закрыты от прямого чтения');
 }
 
 console.log('\nВсе проверки пройдены');

@@ -382,8 +382,68 @@ textarea.input { padding: 12px 16px; min-height: 80px; resize: vertical; }
 /* RU / PL */
 .lang-switch { display: inline-flex; flex: none; padding: 2px; border: 2px solid var(--ink); border-radius: 16px; background: var(--white); }
 .lang-switch button { min-width: 34px; min-height: 26px; padding: 0 6px; border: 0; border-radius: 12px; background: transparent; font-family: var(--display); font-weight: 700; font-size: 10px; letter-spacing: 0.02em; color: var(--ink); }
+.role-switch button { min-height: 36px; padding: 0 10px; }
 .lang-switch button.on { background: var(--ink); color: var(--lime); }
 
 /* Хост: фото игрока по нажатию на аватар */
 .photo-btn { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; }
 .photo-btn .cam { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: var(--lime); border: 1.5px solid var(--ink); display: flex; align-items: center; justify-content: center; color: var(--ink); }
+
+/* ── Статистика ── */
+.app .cols { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cols > * { min-width: 0; }
+@media (min-width: 960px) {
+  .page.wide { max-width: 980px; padding-left: 32px; padding-right: 32px; }
+  .page.wide .pill-scroll { flex-wrap: wrap; }
+  .rounds .half { margin-left: 10px; }
+  .page .duels thead th { max-width: 84px; }
+  .app .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
+}
+.radar { width: 100%; max-width: 420px; margin: 0 auto; display: block; }
+.radar .grid { fill: none; stroke: #3A3A3A; stroke-width: 1; }
+.radar .main { fill: var(--lime); fill-opacity: 0.22; stroke: var(--lime); stroke-width: 2; stroke-linejoin: round; }
+.radar .other { fill: none; stroke: var(--white); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
+.radar .dot { fill: var(--lime); stroke: var(--ink); stroke-width: 2; }
+.radar .v { fill: var(--white); font-family: var(--display); font-weight: 900; font-size: 15px; }
+.radar .o { fill: #CFCFCF; font-family: var(--display); font-weight: 700; font-size: 11px; }
+.radar .n { fill: #CFCFCF; font-size: 12px; font-weight: 600; }
+.trend { width: 100%; display: block; overflow: visible; }
+.trend .grid { stroke: var(--line-2); stroke-width: 1; }
+.trend .ref { stroke: var(--muted-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.trend .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend text { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.trend circle { stroke: var(--ink); stroke-width: 2; }
+.trend .won { fill: var(--lime); } .trend .lost { fill: var(--white); }
+.key { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); flex: none; display: inline-block; }
+.key.won { background: var(--lime); } .key.lost { background: var(--white); }
+.key.dashed-key { width: 20px; height: 0; border: 0; border-top: 2px dashed var(--white); border-radius: 0; }
+.dark-select.input { flex: 1; min-width: 0; min-height: 44px; background: var(--ink); color: var(--white); border-color: #5A5A57; font-size: 14px; }
+.dark summary { cursor: pointer; min-height: 28px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 104px) minmax(0, 1fr) 62px; gap: 2px 10px; align-items: center; }
+.hbar .track { height: 12px; }
+.hbar .track > span { display: block; height: 100%; background: var(--ink); border-radius: 0 4px 4px 0; }
+.hbar .track > span.me { background: var(--lime); box-shadow: inset 0 0 0 2px var(--ink); }
+.hbar .note { grid-column: 2 / 4; }
+.stat-scroll { overflow-x: auto; border: 2px solid var(--ink); border-radius: 16px; background: var(--white); }
+.stat-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stat-table th, .stat-table td { padding: 0 7px; height: 40px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-2); }
+.stat-table tbody tr:last-child > * { border-bottom: 0; }
+.stat-table th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--white); max-width: 128px; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; font-weight: 700; }
+.stat-table thead th { height: 44px; font-size: 12px; }
+.stat-table thead button { border: 0; background: none; padding: 0; min-height: 44px; font-weight: 700; color: var(--muted); }
+.stat-table thead button.on { color: var(--ink); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.stat-table tr.me > * { background: #F2F8D9; }
+.stat-table td .best { background: var(--lime); border-radius: 6px; padding: 3px 5px; margin-right: -5px; font-weight: 800; }
+.split { display: flex; gap: 2px; height: 14px; }
+.split > span:first-child { background: var(--lime); box-shadow: inset 0 0 0 2px var(--ink); border-radius: 4px 0 0 4px; }
+.split > span:last-child { background: var(--ink); border-radius: 0 4px 4px 0; }
+.rounds { display: flex; flex-wrap: wrap; gap: 3px; }
+.rounds > span { width: 24px; height: 40px; border-radius: 6px; font-size: 10px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; border: 2px solid var(--ink); }
+.rounds .a { background: var(--lime); } .rounds .b { background: var(--ink); color: var(--white); }
+.pill-scroll { display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 2px 20px; scrollbar-width: none; }
+.pill-scroll .pill { flex: none; white-space: nowrap; }
+.seg-switch.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .seg-switch.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.seg-switch.n4 button { font-size: 13px; padding: 0 2px; }
+.duels td { text-align: center; } .duels thead th { max-width: 64px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.stat-table.plain th:first-child { background: none; }
+.stat-table.weapons td { text-align: left; } .stat-table.weapons thead th { text-align: left; }

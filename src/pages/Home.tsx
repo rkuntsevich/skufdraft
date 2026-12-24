@@ -50,6 +50,8 @@ export function Home() {
         {$t('Захостить игру')} <IconArrow size={22} />
       </Link>
 
+      {uid && <Link to="/stats" className="btn-plain">{$t('Статистика матчей CS2')}</Link>}
+
       {upcoming.length > 0 && (
         <div className="col" style={{ gap: 0 }}>
           <div className="section-title"><span>{$t('Мои игры')}</span></div>

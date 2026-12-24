@@ -15,6 +15,10 @@ import { HostTelegram } from './pages/host/HostTelegram';
 import { Score } from './pages/host/Score';
 import { Tactics } from './pages/game/Tactics';
 import { Poster } from './pages/game/Poster';
+import { Stats } from './pages/stats/Stats';
+import { MatchStats } from './pages/stats/MatchStats';
+import { PlayerStats } from './pages/stats/PlayerStats';
+import { Access } from './pages/stats/Access';
 import { DemoPanel } from './demo/DemoPanel';
 import { $t } from '@shared/i18n.ts';
 
@@ -28,6 +32,10 @@ export function App({ be }: { be: Backend }) {
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />
               <Route path="/me" element={<Profile />} />
+              <Route path="/stats" element={<Stats />} />
+              <Route path="/stats/m/:id" element={<MatchStats />} />
+              <Route path="/stats/p/:steam" element={<PlayerStats />} />
+              <Route path="/stats/access" element={<Access />} />
               <Route path="/new" element={<Wizard />} />
               <Route path="/g/:code" element={<GamePage />} />
               <Route path="/g/:code/tactics" element={<Tactics />} />

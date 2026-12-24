@@ -56,5 +56,6 @@ begin
   end loop;
 
   for k in 1..12 loop perform private.recalc_xp(ids[k]); end loop;
+  update public.profiles set stats_role = 'owner' where id = ids[1];
   delete from public.notifications;
 end $$;
