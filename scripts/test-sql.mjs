@@ -754,6 +754,9 @@ ok('2 команды: без настроек матча, опыт каждом�
   await fails('get_stats_access', [], /только владелец/);
   await fails('import_demo', [{ ...d1, players: 'x' }], /прочитать/);
   await fails('import_demo', [{ ...d1, players: [{ ...d1.players[0], x: 5 }, d1.players[1]] }], /прочитать/);
+  const bad = (over) => ({ ...d1, players: [{ ...d1.players[0], ...over }, ...d1.players.slice(1)] });
+  for (const over of [{ t: { k: '1' } }, { ct: null }, { f: { td: {} } }, { vs: { a: null } }, { w: { ak47: null } }, { w: { ak47: { k: 1 } } }, { w: [] }]) await fails('import_demo', [bad(over)], /прочитать/);
+  for (const r of [null, {}, { ...d1.rounds[0], w: 'x' }, { ...d1.rounds[0], why: 5 }, { ...d1.rounds[0], alive: '2' }]) await fails('import_demo', [{ ...d1, rounds: [r] }], /прочитать/);
   const xpOf = async () => JSON.stringify(await sql(`select id, xp, xp_fb from public.profiles order by id`));
   const before = await xpOf();
   const id = await call('import_demo', [d1]);
@@ -776,6 +779,15 @@ ok('2 команды: без настроек матча, опыт каждом�
   const h3 = await call('import_demo', [har(d3)]);
   assert.equal(await call('import_demo', [{ ...d3, source: 'file:renamed:3' }]), h3, 'демка заменила матч без демки, ссылка та же');
   await fails('import_demo', [har({ ...d3, source: 'file:renamed:4' })], /уже загружен/);
+  const d4 = demo(4, 'inferno', 13, 9, [21, 22, 23, 24]);
+  const h4 = await call('import_demo', [har(d4)]);
+  await as(U['Олег']);
+  await fails('import_demo', [demo(4, 'inferno', 0, 13, [21, 22, 23, 24])], /уже загружен/);
+  await call('import_demo', [d4]);
+  st = await call('get_stats');
+  assert.equal(st.matches.find((m) => m.id === h4).by, 'Рома', 'автор остаётся прежним');
+  await as(U['Рома']);
+  await call('delete_demo', [h4]);
   st = await call('get_stats');
   assert.equal(st.matches.length, 3);
   assert.ok(st.matches.every((m) => m.players.length === 4 && m.players.every((p) => !p.x)));

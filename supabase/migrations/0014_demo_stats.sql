@@ -51,13 +51,19 @@ create function private.demo_sum(d jsonb, k text) returns numeric language sql i
   select coalesce((d->'t'->>k)::numeric, 0) + coalesce((d->'ct'->>k)::numeric, 0) + coalesce((d->'x'->>k)::numeric, 0)
 $$;
 
+-- Объект, в котором все значения — числа: одна битая запись не должна ломать страницу всем.
+create function private.all_numbers(d jsonb) returns boolean language sql immutable as $$
+  select coalesce(jsonb_typeof(d) = 'object', false)
+    and not exists (select 1 from jsonb_each(case when jsonb_typeof(d) = 'object' then d else '{}' end) where jsonb_typeof(value) <> 'number')
+$$;
+
 -- Загрузить матч. Повтор узнаём по номеру матча, а если файл переименован — по содержимому.
 -- Демка заменяет тот же матч, загруженный без демки: в ней больше данных.
 create function public.import_demo(p_demo jsonb) returns uuid language plpgsql security definer
 set search_path = public, private as $$
 declare
   me uuid := private.require_stats();
-  v uuid; ps jsonb := p_demo->'players'; old uuid; sa int; sb int;
+  v uuid; ps jsonb := p_demo->'players'; old uuid; author uuid; same boolean; sa int; sb int;
 begin
   if octet_length(p_demo::text) > 300000
      or coalesce(p_demo->>'source', '') !~ '^(cybershoke|file):.{1,200}$'
@@ -67,34 +73,43 @@ begin
     raise exception 'Не получилось прочитать статистику из демки';
   end if;
   if jsonb_array_length(ps) not between 2 and 20
-     or exists (select 1 from jsonb_array_elements(ps) p, unnest(array['t', 'ct', 'f', 'w', 'vs', 'tk', 'tb']) k
-                where jsonb_typeof(p->k) is distinct from 'object' or jsonb_typeof(coalesce(p->'x', '{}')) <> 'object') then
+     or exists (select 1 from jsonb_array_elements(ps) p
+                where not (private.all_numbers(p->'t') and private.all_numbers(p->'ct') and private.all_numbers(coalesce(p->'x', '{}'))
+                  and private.all_numbers(p->'f') and private.all_numbers(p->'vs') and private.all_numbers(p->'tk') and private.all_numbers(p->'tb')
+                  and jsonb_typeof(p->'w') is not distinct from 'object'))
+     or exists (select 1 from jsonb_array_elements(ps) p, jsonb_each(case when jsonb_typeof(p->'w') = 'object' then p->'w' else '{}' end) w
+                where not (private.all_numbers(w.value) and w.value ?& array['s', 'h', 'hh', 'd', 'k', 'hk']))
+     or exists (select 1 from jsonb_array_elements(p_demo->'rounds') r
+                where not (coalesce(r->>'w', '') in ('t', 'ct') and coalesce(r->>'by', '') in ('a', 'b')
+                  and coalesce(jsonb_typeof(r->'why') = 'string' and length(r->>'why') <= 40, false)
+                  and coalesce(jsonb_typeof(r->'alive') = 'number', false))) then
     raise exception 'Не получилось прочитать статистику из демки';
   end if;
   sa := (p_demo->'a'->>'score')::int;
   sb := (p_demo->'b'->>'score')::int;
 
   lock table public.demo_matches in share row exclusive mode; -- двое могут загружать один матч одновременно
-  select d.id into old from public.demo_matches d where d.source = p_demo->>'source';
-  if old is null then
-    -- Та же карта и счёт, и минимум у 80% игроков те же убийства и смерти.
-    select d.id into old from public.demo_matches d
-    where d.map = p_demo->>'map' and least(d.score_a, d.score_b) = least(sa, sb) and greatest(d.score_a, d.score_b) = greatest(sa, sb)
+  -- Тот же матч: тот же номер или та же карта и счёт, и минимум у 80% игроков те же убийства и смерти.
+  select d.id, d.created_by, c.same into old, author, same
+  from public.demo_matches d, lateral (select
+      d.map = p_demo->>'map' and least(d.score_a, d.score_b) = least(sa, sb) and greatest(d.score_a, d.score_b) = greatest(sa, sb)
       and 5 * (select count(*) from jsonb_array_elements(ps) p join public.demo_players dp on dp.demo_id = d.id and dp.steam_id = p->>'steam'
                where private.demo_sum(dp.data, 'k') = private.demo_sum(p, 'k') and private.demo_sum(dp.data, 'd') = private.demo_sum(p, 'd'))
-          >= 4 * jsonb_array_length(ps)
-    limit 1;
-  end if;
+          >= 4 * jsonb_array_length(ps) as same) c
+  where d.source = p_demo->>'source' or c.same
+  order by d.source = p_demo->>'source' desc limit 1;
   if old is not null then
+    -- Чужой матч с другими числами под тем же номером подменить нельзя: это может только автор или владелец.
     if exists (select 1 from jsonb_array_elements(ps) p where p ? 'x')
-       or not exists (select 1 from public.demo_players where demo_id = old and data ? 'x') then
+       or not exists (select 1 from public.demo_players where demo_id = old and data ? 'x')
+       or not (same or author is not distinct from me or (select stats_role from public.profiles where id = me) = 'owner') then
       raise exception 'Этот матч уже загружен';
     end if;
     delete from public.demo_matches where id = old;
   end if;
 
   insert into public.demo_matches (id, source, created_by, played_at, map, name_a, name_b, score_a, score_b, rounds)
-  values (coalesce(old, gen_random_uuid()), p_demo->>'source', me, least((p_demo->>'playedAt')::timestamptz, now()), p_demo->>'map',
+  values (coalesce(old, gen_random_uuid()), p_demo->>'source', case when old is null then me else author end, least((p_demo->>'playedAt')::timestamptz, now()), p_demo->>'map',
           left(coalesce(p_demo->'a'->>'name', ''), 64), left(coalesce(p_demo->'b'->>'name', ''), 64), sa, sb, p_demo->'rounds')
   returning id into v;
   insert into public.demo_players (demo_id, steam_id, name, team, data)
