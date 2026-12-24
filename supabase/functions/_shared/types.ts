@@ -102,6 +102,8 @@ export interface Me {
   id: string;
   status: 'in' | 'wait' | 'out' | null;
   kicked: boolean;
+  /** Хост снял бан, а игрок ещё не записался заново */
+  unbanned?: boolean;
   team: Team | null;
   is_host: boolean;
   is_captain: boolean;
@@ -136,6 +138,8 @@ export interface GameState {
   results: Result[];
   /** Только для хоста: гости из прошлых игр */
   my_guests?: (Player & { last_plus_of: string | null })[];
+  /** Только для хоста: исключённые из этой игры */
+  banned?: (Player & { kicked_at: string | null })[];
 }
 
 export interface Stats { games: number; matches: number; wins: number; draws: number; losses: number }

@@ -17,6 +17,7 @@ await db.exec(readFileSync(new URL('../supabase/migrations/0009_photos.sql', imp
 await db.exec(readFileSync(new URL('../supabase/migrations/0010_kick_reopen.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0011_captains_now.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0012_games_private.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/0013_unban.sql', import.meta.url), 'utf8'));
 
 let current = null;
 async function as(uid) { current = uid; }
@@ -706,6 +707,43 @@ ok('2 команды: без настроек матча, опыт каждом�
   await as(U['Миша']);
   assert.equal((await call('get_game', [c])).game.id, gid, 'по коду приглашения игра открывается');
   ok('таблица игр закрыта от посторонних, по ссылке-приглашению всё работает');
+}
+
+{
+  // хост снимает бан на повторную запись
+  await as(U['Рома']);
+  const c = await call('create_game', [{ mode: '5x5', starts_at: new Date(Date.now() + 86400e3).toISOString(),
+    max_players: 10, place_mode: 'fixed', place_text: 'Клуб' }]);
+  const gid = (await call('get_game', [c])).game.id;
+  await as(U['Дима']); await call('join_game', [gid]);
+  await as(U['Олег']); await call('join_game', [gid]);
+  await as(U['Рома']); await call('host_kick', [gid, U['Дима']]);
+  let st = await call('get_game', [c]);
+  assert.equal(st.banned.length, 1, 'хост видит исключённого');
+  assert.equal(st.banned[0].id, U['Дима']);
+  assert.ok(st.banned[0].kicked_at, 'время исключения сохранено');
+  await as(U['Олег']); assert.equal((await call('get_game', [c])).banned.length, 0, 'не хост список не видит');
+  await fails('host_unban', [gid, U['Дима']], /хост/);
+  await as(U['Дима']); await fails('join_game', [gid], /исключил/);
+  assert.equal((await call('get_game', [c])).me.unbanned, false);
+  await as(U['Рома']);
+  await fails('host_unban', [gid, U['Олег']], /не исключён/);
+  await call('host_unban', [gid, U['Дима']]);
+  st = await call('get_game', [c]);
+  assert.equal(st.banned.length, 0, 'после снятия бана список пуст');
+  assert.ok(!st.players.some((p) => p.id === U['Дима'] && p.status === 'in'), 'в состав сам не возвращается');
+  const notes = await sql(`select kind, user_id, payload from public.notifications where game_id = $1 and kind like 'unbanned%' order by id`, [gid]);
+  assert.deepEqual(notes.map((n) => n.kind), ['unbanned', 'unbanned_chat'], 'уведомления в личку и в чат');
+  assert.equal(notes[0].user_id, U['Дима']); assert.equal(notes[1].payload.name, 'Дима');
+  await as(U['Дима']);
+  let me = (await call('get_game', [c])).me;
+  assert.equal(me.kicked, false); assert.equal(me.unbanned, true, 'у игрока плашка «запись снова открыта»');
+  assert.equal(await call('join_game', [gid]), 'in', 'снова записался');
+  me = (await call('get_game', [c])).me;
+  assert.equal(me.unbanned, false, 'после записи плашка пропадает');
+  await as(U['Рома']); await call('host_kick', [gid, U['Дима']]);
+  assert.equal((await call('get_game', [c])).banned.length, 1, 'можно исключить снова');
+  ok('хост снимает бан: игрок снова может записаться, уведомления в личку и чат');
 }
 
 console.log('\nВсе проверки пройдены');
