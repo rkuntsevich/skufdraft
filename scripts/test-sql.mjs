@@ -754,9 +754,10 @@ ok('2 команды: без настроек матча, опыт каждом�
   await fails('get_stats_access', [], /только владелец/);
   await fails('import_demo', [{ ...d1, players: 'x' }], /прочитать/);
   await fails('import_demo', [{ ...d1, players: [{ ...d1.players[0], x: 5 }, d1.players[1]] }], /прочитать/);
+  await fails('import_demo', [{ ...d1, map: 'constructor' }], /прочитать/);
   const bad = (over) => ({ ...d1, players: [{ ...d1.players[0], ...over }, ...d1.players.slice(1)] });
-  for (const over of [{ t: { k: '1' } }, { ct: null }, { f: { td: {} } }, { vs: { a: null } }, { w: { ak47: null } }, { w: { ak47: { k: 1 } } }, { w: [] }]) await fails('import_demo', [bad(over)], /прочитать/);
-  for (const r of [null, {}, { ...d1.rounds[0], w: 'x' }, { ...d1.rounds[0], why: 5 }, { ...d1.rounds[0], alive: '2' }]) await fails('import_demo', [{ ...d1, rounds: [r] }], /прочитать/);
+  for (const over of [{ t: { k: '1' } }, { ct: null }, { f: { td: {} } }, { vs: { a: null } }, { w: { ak47: null } }, { w: { ak47: { k: 1 } } }, { w: [] }, { w: { constructor: { s: 1, h: 1, hh: 0, d: 1, k: 1, hk: 0 } } }, { t: JSON.parse('{"__proto__":1}') }]) await fails('import_demo', [bad(over)], /прочитать/);
+  for (const r of [null, {}, { ...d1.rounds[0], w: 'x' }, { ...d1.rounds[0], why: 5 }, { ...d1.rounds[0], why: 'constructor' }, { ...d1.rounds[0], alive: '2' }]) await fails('import_demo', [{ ...d1, rounds: [r] }], /прочитать/);
   const xpOf = async () => JSON.stringify(await sql(`select id, xp, xp_fb from public.profiles order by id`));
   const before = await xpOf();
   const id = await call('import_demo', [d1]);
@@ -783,6 +784,7 @@ ok('2 команды: без настроек матча, опыт каждом�
   const h4 = await call('import_demo', [har(d4)]);
   await as(U['Олег']);
   await fails('import_demo', [demo(4, 'inferno', 0, 13, [21, 22, 23, 24])], /уже загружен/);
+  await fails('import_demo', [{ ...d4, players: d4.players.slice(0, 2) }], /уже загружен/);
   await call('import_demo', [d4]);
   st = await call('get_stats');
   assert.equal(st.matches.find((m) => m.id === h4).by, 'Рома', 'автор остаётся прежним');

@@ -51,10 +51,12 @@ create function private.demo_sum(d jsonb, k text) returns numeric language sql i
   select coalesce((d->'t'->>k)::numeric, 0) + coalesce((d->'ct'->>k)::numeric, 0) + coalesce((d->'x'->>k)::numeric, 0)
 $$;
 
--- Объект, в котором все значения — числа: одна битая запись не должна ломать страницу всем.
+-- Объект «ключ → число»: одна битая запись не должна ломать страницу всем.
+-- constructor и __proto__ — служебные имена JavaScript, такими ключами счётчики быть не могут.
 create function private.all_numbers(d jsonb) returns boolean language sql immutable as $$
   select coalesce(jsonb_typeof(d) = 'object', false)
-    and not exists (select 1 from jsonb_each(case when jsonb_typeof(d) = 'object' then d else '{}' end) where jsonb_typeof(value) <> 'number')
+    and not exists (select 1 from jsonb_each(case when jsonb_typeof(d) = 'object' then d else '{}' end)
+                    where jsonb_typeof(value) <> 'number' or key !~ '^[a-z0-9][a-z0-9_]{0,39}$' or key = 'constructor')
 $$;
 
 -- Загрузить матч. Повтор узнаём по номеру матча, а если файл переименован — по содержимому.
@@ -67,7 +69,7 @@ declare
 begin
   if octet_length(p_demo::text) > 300000
      or coalesce(p_demo->>'source', '') !~ '^(cybershoke|file):.{1,200}$'
-     or coalesce(p_demo->>'map', '') !~ '^[a-z0-9_]{2,40}$'
+     or coalesce(p_demo->>'map', '') !~ '^[a-z0-9][a-z0-9_]{1,39}$' or p_demo->>'map' = 'constructor'
      or jsonb_typeof(p_demo->'rounds') is distinct from 'array'
      or jsonb_typeof(ps) is distinct from 'array' then
     raise exception 'Не получилось прочитать статистику из демки';
@@ -78,10 +80,10 @@ begin
                   and private.all_numbers(p->'f') and private.all_numbers(p->'vs') and private.all_numbers(p->'tk') and private.all_numbers(p->'tb')
                   and jsonb_typeof(p->'w') is not distinct from 'object'))
      or exists (select 1 from jsonb_array_elements(ps) p, jsonb_each(case when jsonb_typeof(p->'w') = 'object' then p->'w' else '{}' end) w
-                where not (private.all_numbers(w.value) and w.value ?& array['s', 'h', 'hh', 'd', 'k', 'hk']))
+                where not (w.key ~ '^[a-z0-9][a-z0-9_]{0,39}$' and w.key <> 'constructor' and private.all_numbers(w.value) and w.value ?& array['s', 'h', 'hh', 'd', 'k', 'hk']))
      or exists (select 1 from jsonb_array_elements(p_demo->'rounds') r
                 where not (coalesce(r->>'w', '') in ('t', 'ct') and coalesce(r->>'by', '') in ('a', 'b')
-                  and coalesce(jsonb_typeof(r->'why') = 'string' and length(r->>'why') <= 40, false)
+                  and coalesce(jsonb_typeof(r->'why') = 'string' and r->>'why' ~ '^\d{0,3}$', false)
                   and coalesce(jsonb_typeof(r->'alive') = 'number', false))) then
     raise exception 'Не получилось прочитать статистику из демки';
   end if;
@@ -95,7 +97,7 @@ begin
       d.map = p_demo->>'map' and least(d.score_a, d.score_b) = least(sa, sb) and greatest(d.score_a, d.score_b) = greatest(sa, sb)
       and 5 * (select count(*) from jsonb_array_elements(ps) p join public.demo_players dp on dp.demo_id = d.id and dp.steam_id = p->>'steam'
                where private.demo_sum(dp.data, 'k') = private.demo_sum(p, 'k') and private.demo_sum(dp.data, 'd') = private.demo_sum(p, 'd'))
-          >= 4 * jsonb_array_length(ps) as same) c
+          >= 4 * greatest(jsonb_array_length(ps), (select count(*) from public.demo_players where demo_id = d.id)) as same) c
   where d.source = p_demo->>'source' or c.same
   order by d.source = p_demo->>'source' desc limit 1;
   if old is not null then
