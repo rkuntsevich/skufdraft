@@ -1,0 +1,27 @@
+# Зависимости и сборка
+node_modules
+dist
+shots
+*.log
+
+# Локальные настройки и ключи — никогда не в репозиторий
+.env
+.env.*
+!.env.example
+.netlify
+deploy.sh
+
+# Секреты и служебные файлы Supabase/бота
+supabase/dashboard/SECRETS.txt
+supabase/dashboard/vault.sql
+supabase/dashboard/webhook-link.txt
+*SECRET*
+*secret*.txt
+*.pem
+*.key
+
+# Исходники картинок (на сайте используются сжатые копии из public/)
+skufpics
+
+# Системный мусор
+.DS_Store
