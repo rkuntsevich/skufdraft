@@ -125,7 +125,8 @@ function PlayersTab({ s, ps, scope, match, to }: { s: GameState; ps: Map<string,
   return (
     <>
       <Pills label={$t('Разделы таблицы')} items={VIEWS.map((v) => [v.id, v.name()] as const)} cur={view} onPick={setView} />
-      {partial ? <span className="xs muted">{$t('Матч без демки: нет разбивки по сторонам, выстрелов по оружию и кто кого ослепил.')}</span>
+      <span className="xs" style={{ lineHeight: 1.45, color: '#2E2E2E' }}>{(VIEWS.find((v) => v.id === view) ?? VIEWS[0]).hint()}</span>
+      {partial ? <span className="xs muted">{$t('Статистика из .har с Cybershoke: в нём нет разбивки по сторонам, выстрелов по оружию и того, кто кого ослепил.')}</span>
         : <Pills label={$t('Сторона')} items={sides()} cur={side} onPick={setSide} />}
       {order ? order.map((t) => (
         <div key={t} className="col" style={{ gap: 8 }}>

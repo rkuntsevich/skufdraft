@@ -139,6 +139,7 @@ function Flow({ s, target0, reload }: { s: GameState; target0: Match | null; rel
   const [fixMap, setFixMap] = useState(false);
   const [scores, setScores] = useState<Record<number, 'demo' | 'keep'>>({});
   const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
   const cancelled = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const back = `/g/${g.code}`;
@@ -270,9 +271,13 @@ function Flow({ s, target0, reload }: { s: GameState; target0: Match | null; rel
       <Panel title={bulk ? <>{$t('ДЕМКИ')}<br />{$t('ВЕЧЕРА')}</> : <>{$t('СТАТИСТИКА')}<br />{$t('МАТЧА')}</>} onClose={() => nav(back)}>
         {fileInput}
         {target && <MatchCard m={target} />}
-        <button className="drop" onClick={() => input.current?.click()}>
+        <button className={`drop${over ? ' over' : ''}`} onClick={() => input.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); void pick([...e.dataTransfer.files]); }}>
           <IconUpload size={26} />
           <span className="u9" style={{ fontSize: 15 }}>{bulk ? $t('ВЫБРАТЬ ФАЙЛЫ') : $t('ВЫБРАТЬ ФАЙЛ')}</span>
+          <span className="small b">{over ? $t('Отпускай') : bulk ? $t('или перетащи их сюда') : $t('или перетащи его сюда')}</span>
           <span className="small muted">{bulk ? $t('.dem, .zip или .har с Cybershoke · можно сколько угодно файлов') : $t('.dem, .zip с демкой или .har со страницы матча Cybershoke')}</span>
         </button>
         <div className="col g4">
