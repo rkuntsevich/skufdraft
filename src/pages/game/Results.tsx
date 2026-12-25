@@ -4,6 +4,7 @@ import { FB_TEAMS, TIER_MIN, TIER_NAMES, fbTable, fmt, mapName, seriesScore, tea
 import { useToast } from '../../lib/session';
 import { inviteUrl, shareOrCopy } from '../../lib/util';
 import { TierDot } from '../../ui/kit';
+import { MatchesBlock } from '../stats/MatchesBlock';
 import { $t } from '@shared/i18n.ts';
 
 export function Results({ s }: { s: GameState }) {
@@ -40,7 +41,7 @@ export function Results({ s }: { s: GameState }) {
             <span key={m.id} style={{ flex: 1, minWidth: 96, padding: '6px 8px', borderRadius: 10, fontSize: 12, fontWeight: 700,
                                       border: `2px solid ${aWon === (winner === 'a') ? 'var(--ink)' : '#ABABA7'}`,
                                       background: aWon === (winner === 'a') ? 'var(--white)' : 'transparent' }}>
-              {m.score_a}:{m.score_b} {mapName(m.map)}
+              {finished.length > 1 ? `${m.n} · ` : ''}{mapName(m.map)} {m.score_a}:{m.score_b}
             </span>
           );
         })}
@@ -83,6 +84,8 @@ export function Results({ s }: { s: GameState }) {
           <span key={n} className="row xs b" style={{ gap: 4, fontSize: 10, color: '#2E2E2E' }}><TierDot tier={i} />{n} {TIER_MIN[i]}</span>
         ))}
       </div>
+
+      <MatchesBlock s={s} />
 
       <div className="grid2 push" style={{ gap: 8 }}>
         <button className="btn-plain" onClick={async () => {

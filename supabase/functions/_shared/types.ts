@@ -140,6 +140,12 @@ export interface GameState {
   my_guests?: (Player & { last_plus_of: string | null })[];
   /** Только для хоста: исключённые из этой игры */
   banned?: (Player & { kicked_at: string | null })[];
+  /** Статистика из демок (CS2): можно ли смотреть и загружать, у каких матчей есть демка, кому хост разрешил загружать */
+  stats?: {
+    can_view: boolean; can_upload: boolean;
+    demos: { match_id: string; by: string | null; by_name: string | null; can_delete: boolean }[];
+    uploaders: string[];
+  };
 }
 
 export interface Stats { games: number; matches: number; wins: number; draws: number; losses: number }

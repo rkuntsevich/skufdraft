@@ -19,6 +19,7 @@ await db.exec(readFileSync(new URL('../supabase/migrations/0011_captains_now.sql
 await db.exec(readFileSync(new URL('../supabase/migrations/0012_games_private.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0013_unban.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/0014_cs_snake_draft.sql', import.meta.url), 'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/0015_match_stats.sql', import.meta.url), 'utf8'));
 
 let current = null;
 async function as(uid) { current = uid; }
@@ -767,6 +768,129 @@ ok('2 команды: без настроек матча, опыт каждом�
   await as(U['Рома']); await call('host_kick', [gid, U['Дима']]);
   assert.equal((await call('get_game', [c])).banned.length, 1, 'можно исключить снова');
   ok('хост снимает бан: игрок снова может записаться, уведомления в личку и чат');
+}
+
+{
+  // статистика матчей из демок
+  console.log('Статистика матчей');
+  await as(U['Рома']);
+  const c = await call('create_game', [{ mode: '5x5', starts_at: new Date(Date.now() + 86400e3).toISOString(),
+    max_players: 10, waitlist: true, place_mode: 'fixed', place_text: 'Клуб' }]);
+  const gid = (await call('get_game', [c])).game.id;
+  const ten = names.slice(0, 10);
+  for (const n of ten.slice(1)) { await as(U[n]); await call('join_game', [gid]); }
+  await as(U['Олег']); assert.equal(await call('join_game', [gid]), 'wait');
+  for (const [i, n] of ten.entries()) await sql(`update participants set team = $1 where game_id = $2 and user_id = $3`, [i < 5 ? 'a' : 'b', gid, U[n]]);
+  await sql(`update games set status = 'ready' where id = $1`, [gid]);
+  const steam = (i) => String(76561198000000000n + BigInt(i));
+  // Демка: команда a демки = первые пятеро (если flip — наоборот), счёт a:b
+  const demo = (map, sa, sb, salt = 0, flip = false) => ({
+    source: `file:${map}${salt}`, playedAt: new Date(Date.now() - 3600e3 + salt * 60e3).toISOString(), map,
+    a: { name: '', score: sa }, b: { name: '', score: sb },
+    rounds: Array.from({ length: sa + sb }, (_, i) => ({ w: i % 2 ? 't' : 'ct', by: i < sa ? 'a' : 'b', why: String(7 + (i % 3)), alive: 1 + ((i + salt) % 4) })),
+    players: ten.map((n, i) => ({ steam: steam(i), name: 'nick' + i, team: (i < 5) !== flip ? 'a' : 'b',
+      t: { r: sa + sb, k: 10 + i + salt, d: 12 - (i % 5), dmg: 1500 + i * 10 }, ct: {}, f: { fast: 3 + i }, w: { ak47: { s: 100, h: 30, hh: 8, d: 900, k: 6, hk: 2 } }, vs: {}, tk: {}, tb: {} })),
+  });
+  const mapAll = Object.fromEntries(ten.map((n, i) => [steam(i), U[n]]));
+
+  // права
+  await as(U['Дима']);
+  await fails('attach_demos', [gid, [{ match: null, demo: demo('mirage', 13, 9) }], mapAll], /Нет прав/);
+  await as(U['Рома']);
+  await fails('host_set_stat_uploader', [gid, U['Олег'], true], /нет в составе/);
+  await call('host_set_stat_uploader', [gid, U['Дима'], true]);
+  await as(U['Дима']); await fails('host_set_stat_uploader', [gid, U['Артём'], true], /хост/);
+  let st = await call('get_game', [c]);
+  assert.equal(st.stats.can_upload, true); assert.deepEqual(st.stats.uploaders, [], 'список прав видит только хост');
+  await as(U['Рома']); assert.deepEqual((await call('get_game', [c])).stats.uploaders, [U['Дима']]);
+  ok('загружать может хост и тот, кому он разрешил; право выдаёт только хост');
+
+  // пачка демок: матчи создаются сами, одна карта дважды, демка с перевёрнутыми командами
+  await as(U['Дима']);
+  await fails('attach_demos', [gid, [{ match: null, demo: demo('mirage', 13, 9) }], {}], /хотя бы одного/);
+  await fails('attach_demos', [gid, [{ match: null, demo: demo('mirage', 13, 9) }], { [steam(0)]: U['Олег'] }], /нет в составе/);
+  const res = await call('attach_demos', [gid, [
+    { match: null, demo: demo('inferno', 11, 13, 2) },
+    { match: null, demo: demo('mirage', 13, 9, 1) },
+    { match: null, demo: demo('mirage', 7, 13, 3, true) },
+  ], mapAll]);
+  assert.deepEqual(res.map((r) => r.n), [1, 2, 3], 'матчи по порядку игры');
+  st = await call('get_game', [c]);
+  assert.equal(st.game.status, 'live');
+  assert.deepEqual(st.matches.map((m) => [m.n, m.map, m.score_a, m.score_b, m.finished]),
+    [[1, 'mirage', 13, 9, true], [2, 'inferno', 11, 13, true], [3, 'mirage', 13, 7, true]], 'счёт развёрнут под команды игры');
+  assert.equal(st.stats.demos.length, 3);
+  const xp = (await sql(`select xp from profiles where id = $1`, [U['Рома']]))[0].xp;
+  assert.equal(xp > 0, true, 'опыт за созданные матчи начислен');
+  ok('пачка демок создаёт матчи со счётом и победителем, одна карта дважды — разные матчи');
+
+  // повтор той же демки
+  await fails('attach_demos', [gid, [{ match: null, demo: { ...demo('mirage', 13, 9, 1), source: 'file:renamed' } }], mapAll], /прикреплена к матчу номер 1/);
+  ok('повтор демки узнаём по содержимому: ошибка с номером матча');
+
+  // матч, записанный вручную: идущий нельзя, другой счёт и карта — по выбору
+  await as(U['Рома']);
+  const m4 = await call('host_add_match', [gid, 'nuke']);
+  await as(U['Дима']);
+  await fails('attach_demos', [gid, [{ match: m4, demo: demo('nuke', 13, 4, 4) }], mapAll], /заверши матч/);
+  await as(U['Рома']); await call('host_set_score', [m4, 13, 5]); await call('host_finish_match', [m4]);
+  const before = (await sql(`select xp from profiles where id = $1`, [U['Макс']]))[0].xp;
+  await as(U['Дима']);
+  await fails('attach_demos', [gid, [{ match: m4, demo: demo('ancient', 5, 13, 4) }], mapAll], /другая карта/);
+  await fails('attach_demos', [gid, [{ match: m4, demo: demo('nuke', 5, 13, 4) }], mapAll], /Счёт в демке другой/);
+  await call('attach_demos', [gid, [{ match: m4, demo: demo('nuke', 5, 13, 4), score: 'demo' }], mapAll]);
+  st = await call('get_game', [c]);
+  const mm = st.matches.find((m) => m.id === m4);
+  assert.deepEqual([mm.score_a, mm.score_b], [5, 13], 'счёт исправлен по демке');
+  const after = (await sql(`select xp from profiles where id = $1`, [U['Макс']]))[0].xp;
+  assert.notEqual(after, before, 'опыт пересчитан');
+  ok('демка к матчу хоста: только после завершения, счёт по демке с пересчётом опыта');
+
+  // удаление: загрузивший и хост, другой назначенный — нет
+  await as(U['Рома']); await call('host_set_stat_uploader', [gid, U['Артём'], true]);
+  await as(U['Артём']); await fails('delete_match_demo', [m4], /загрузил/);
+  await fails('attach_demos', [gid, [{ match: m4, demo: demo('nuke', 5, 13, 5), score: 'keep' }], mapAll], /Заменить/);
+  await as(U['Дима']); await call('delete_match_demo', [m4]);
+  await as(U['Рома']); await call('host_set_stat_uploader', [gid, U['Артём'], false]);
+  await as(U['Артём']); await fails('attach_demos', [gid, [{ match: m4, demo: demo('nuke', 5, 13, 5) }], mapAll], /Нет прав/);
+  ok('удалить демку может загрузивший и хост; право можно забрать');
+
+  // просмотр: состав и хост — да, лист ожидания и посторонние — нет
+  await as(U['Олег']); await fails('get_game_stats', [gid], /только те, кто играл/);
+  assert.deepEqual((await call('get_game', [c])).stats.demos, []);
+  await as(U['Миша']); await fails('get_game_stats', [gid], /только те, кто играл/);
+  await as(U['Паша']);
+  const gs = await call('get_game_stats', [gid]);
+  assert.equal(gs.matches.length, 3); assert.equal(gs.canUpload, false);
+  assert.equal(gs.matches[2].players.find((p) => p.steam === steam(0)).team, 'a', 'перевёрнутая демка развёрнута под команды игры');
+  assert.equal(gs.matches[2].players.find((p) => p.steam === steam(0)).user, U['Рома']);
+  assert.ok(gs.people[U['Рома']].name);
+  ok('статистику видят только состав и хост');
+
+  // связки Steam запоминаются и подставляются в следующей игре
+  await as(U['Рома']);
+  const c2 = await call('create_game', [{ mode: '5x5', starts_at: new Date(Date.now() + 86400e3).toISOString(),
+    max_players: 10, place_mode: 'fixed', place_text: 'Клуб' }]);
+  const g2 = (await call('get_game', [c2])).game.id;
+  await as(U['Дима']); await call('join_game', [g2]);
+  await as(U['Рома']);
+  const links = await call('get_steam_links', [g2, [steam(0), steam(1), steam(2)]]);
+  assert.deepEqual(links.links, { [steam(0)]: U['Рома'], [steam(1)]: U['Дима'] }, 'подставляем только людей этого состава');
+  assert.equal(links.known, 3);
+  await as(U['Дима']); await fails('get_steam_links', [g2, [steam(0)]], /Нет прав/);
+  await as(U['Дима']);
+  await call('set_demo_mapping', [res[0].match, { [steam(9)]: null }]);
+  const gs2 = await call('get_game_stats', [gid]);
+  assert.equal(gs2.matches[0].players.find((p) => p.steam === steam(9)).user, null, 'связку матча можно поправить');
+  ok('связка Steam → человек запоминается, в новой игре подставляются только люди из состава');
+
+  // мой прогресс — только свои данные
+  await as(U['Паша']);
+  const pr = await call('get_my_progress', []);
+  assert.equal(pr.length, 1); assert.equal(pr[0].code, c); assert.equal(pr[0].matches.length, 2, 'матч, где связку убрали, не считается');
+  assert.ok(pr[0].matches.every((m) => m.p.steam === steam(9)), 'только свои строки');
+  await as(U['Миша']); assert.deepEqual(await call('get_my_progress', []), []);
+  ok('«Мой прогресс» отдаёт только свои строки');
 }
 
 console.log('\nВсе проверки пройдены');

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useSession, useToast } from '../lib/session';
 import { LangSwitch, PlayerCard } from '../ui/kit';
@@ -9,6 +9,8 @@ import type { Position, Sport } from '@shared/types.ts';
 import { tgUserLink } from '../lib/util';
 import type { DemoBackend } from '../demo/demoBackend';
 import { $t } from '@shared/i18n.ts';
+
+const MyProgress = lazy(() => import('./stats/MyProgress'));
 
 const STATUS: Record<string, string> = {
   signup: $t('запись'), captains: $t('капитаны'), draft: $t('драфт'), ready: $t('команды готовы'),
@@ -86,6 +88,8 @@ export function Profile() {
         <div className="row between xs b"><span>{next ? $t('до {0}', [TIER_NAMES_GEN[card.tier + 1]]) : $t('высший уровень')}</span>{next && <span>{$t('ещё')} {next - card.xp}</span>}</div>
         <div className="bar"><span style={{ width: `${progress}%` }} /></div>
       </div>
+
+      {sport === 'cs2' && <Suspense fallback={null}><MyProgress /></Suspense>}
 
       {profile.games.some((g) => !['finished', 'cancelled'].includes(g.status)) && (
         <div className="col" style={{ gap: 0 }}>

@@ -4,6 +4,7 @@ import { mapName, placeLabel, seriesScore, teamName } from '@shared/domain.ts';
 import { calendarUrl } from '../../lib/util';
 import { GameKicker, MapPoll, TeamColumns } from './bits';
 import { TeamNameField } from './Draft';
+import { MatchesBlock } from '../stats/MatchesBlock';
 import { $t } from '@shared/i18n.ts';
 
 export function Teams({ s, reload }: { s: GameState; reload: () => unknown }) {
@@ -31,7 +32,7 @@ export function Teams({ s, reload }: { s: GameState; reload: () => unknown }) {
           <div className="row wrap" style={{ gap: 6 }}>
             {s.matches.map((m) => (
               <span key={m.id} className="chip" style={{ background: m.finished ? 'var(--white)' : 'var(--lime)', color: 'var(--ink)' }}>
-                {mapName(m.map)} {m.score_a}:{m.score_b}{m.finished ? '' : $t(' · идёт')}
+                {s.matches.length > 1 ? `${m.n} · ` : ''}{mapName(m.map)} {m.score_a}:{m.score_b}{m.finished ? '' : $t(' · идёт')}
               </span>
             ))}
           </div>
@@ -43,6 +44,8 @@ export function Teams({ s, reload }: { s: GameState; reload: () => unknown }) {
       </div>
 
       {!live && <MapPoll s={s} reload={reload} />}
+
+      {(live || s.stats?.can_upload) && <MatchesBlock s={s} />}
 
       <div className="col push" style={{ gap: 8 }}>
         <div className="grid2" style={{ gap: 8 }}>

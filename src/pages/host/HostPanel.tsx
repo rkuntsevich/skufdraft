@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { GamePlayer, GameState } from '@shared/types.ts';
 import { fmt, placeLabel, sportLabel } from '@shared/domain.ts';
 import { useAction, useGame, useToast } from '../../lib/session';
@@ -45,6 +45,8 @@ function Panel({ s, reload }: { s: GameState; reload: () => unknown }) {
   const minPlayers = football ? (g.team_min ?? 5) * 2 : 2;
   const nameOf = new Map(s.players.map((p) => [p.id, p.name]));
   const canAddGuest = !['live', 'finished', 'cancelled'].includes(g.status);
+  const { hash } = useLocation();
+  useEffect(() => { if (hash === '#demos') document.getElementById('demos')?.scrollIntoView({ block: 'start' }); }, [hash]);
 
   // После закрытия записи (до первого матча) исключение откатывает игру: капитаны и составы сбрасываются.
   const rollback = ['captains', 'draft', 'ready'].includes(g.status) || (g.status === 'live' && s.matches.length === 0);
@@ -192,6 +194,28 @@ function Panel({ s, reload }: { s: GameState; reload: () => unknown }) {
           </>
         )}
       </div>
+      {!football && g.status !== 'cancelled' && (
+        <div id="demos" className="col" style={{ gap: 0, scrollMarginTop: 12 }}>
+          <div className="section-title"><span>{$t('Демки матчей')}</span><span>{$t('загружают: {0}', [1 + (s.stats?.uploaders.length ?? 0)])}</span></div>
+          <span className="small" style={{ padding: '8px 0 4px', lineHeight: 1.45, color: '#2E2E2E' }}>{$t('Кто, кроме тебя, может загружать демки и сопоставлять игроков в этой игре.')}</span>
+          <div className="list-row" style={{ minHeight: 48 }}>
+            <span className="grow b" style={{ fontWeight: 600 }}>{s.host.name}{$t(' (ты)')}</span>
+            <span className="xs b muted">{$t('всегда')}</span>
+          </div>
+          {inPlayers.filter((p) => p.id !== g.host_id && !p.guest).map((p) => {
+            const on = !!s.stats?.uploaders.includes(p.id);
+            return (
+              <button key={p.id} type="button" className="list-row" role="switch" aria-checked={on} disabled={busy} style={{ minHeight: 48, width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line)', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+                onClick={() => void run('host_set_stat_uploader', { p_game: g.id, p_user: p.id, p_on: !on })}>
+                <span className="grow b" style={{ fontWeight: 600 }}>{p.name}</span>
+                <span className={`toggle${on ? ' on' : ''}`} aria-hidden="true" />
+              </button>
+            );
+          })}
+          <span className="xs muted" style={{ paddingTop: 8, lineHeight: 1.4 }}>{$t('Право только на эту игру. Удалить или заменить демку может тот, кто её загрузил, и ты.')}</span>
+        </div>
+      )}
+
       <AddGuestSheet s={s} open={adding} onClose={() => setAdding(false)} onDone={reload} />
       <PhotoSheet open={!!photoFor} onClose={() => setPhotoFor(null)} onDone={reload} sport={g.discipline}
         target={photoFor ? { s, p: photoFor } : undefined} />
